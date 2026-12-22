@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI画像メタデータ確認・一括削除</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;background:#f4f5f8;color:#222;line-height:1.6}
+header{background:#2d3350;color:#fff;padding:16px}
+header h1{margin:0;font-size:1.3rem}
+header p{margin:4px 0 0;font-size:.85rem;opacity:.85}
+main{max-width:900px;margin:0 auto;padding:16px}
+.ad{border:1px dashed #999;background:#eee;color:#777;text-align:center;padding:18px;margin:12px 0;font-size:.85rem}
+.warn{background:#fff4e0;border-left:5px solid #e08a00;padding:10px 14px;margin:12px 0;font-weight:bold}
+#drop{border:3px dashed #7a85b8;background:#fff;border-radius:10px;padding:28px 12px;text-align:center;cursor:pointer}
+#drop.over{background:#e8ecff;border-color:#2d3350}
+button{font:inherit;cursor:pointer;border:1px solid #2d3350;background:#2d3350;color:#fff;border-radius:6px;padding:8px 14px}
+button.sub{background:#fff;color:#2d3350}
+button:disabled{opacity:.45;cursor:not-allowed}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.card{background:#fff;border-radius:8px;padding:12px;margin:12px 0;box-shadow:0 1px 3px #0002}
+.card h2{font-size:1rem;margin:0 0 6px;word-break:break-all}
+.state{display:inline-block;font-size:.8rem;padding:2px 8px;border-radius:10px;background:#e6e9f5;margin-right:6px}
+.state.done{background:#d5f3dc;color:#1c6b30}
+.state.err{background:#fbd9d9;color:#a11}
+.keys{font-size:.85rem;color:#444;margin:6px 0}
+.item{border:1px solid #ddd;border-radius:6px;margin:8px 0}
+.item .head{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#f0f1f7;padding:4px 8px;font-size:.85rem;flex-wrap:wrap}
+.item pre{margin:0;padding:8px;white-space:pre-wrap;word-break:break-all;max-height:220px;overflow:auto;font-size:.85rem}
+.err-msg{color:#a11;font-weight:bold}
+footer{text-align:center;font-size:.75rem;color:#777;padding:16px}
+@media(max-width:600px){main{padding:10px}header h1{font-size:1.1rem}button{flex:1 1 100%}#drop{padding:20px 8px}}
+</style>
+</head>
+<body>
+<header>
+<h1>AI画像メタデータ確認・一括削除</h1>
+<p>PNGのテキストチャンク（tEXt／zTXt／iTXt）を確認し、再エンコードなしで削除します。処理はすべてブラウザ内で完結し、画像は外部に送信されません。</p>
+</header>
+<main>
+<div class="ad">広告</div>
+<div class="warn">⚠ 限界：NovelAIのステルス埋め込みメタデータはこの方式では消えません</div>
+
+<div id="drop" tabindex="0">
+<p><strong>ここにPNGファイルをドラッグ＆ドロップ</strong>（複数可）</p>
+<button type="button" id="pick">ファイルを選択</button>
+<input type="file" id="file" accept="image/png,.png" multiple hidden>
+</div>
+<div id="globalMsg" class="err-msg"></div>
+
+<div class="bar">
+<button id="stripAll" disabled>すべてのメタデータを削除</button>
+<button id="zipAll" class="sub" disabled>削除済みPNGをZIPでダウンロード</button>
+<button id="clearAll" class="sub" disabled>一覧をクリア</button>
+</div>
+<div id="list"></div>
+<div class="ad">広告</div>
+</main>
+<footer>テキストチャンク以外のバイト列は一切変更しません（ピクセルデータ無劣化）。
+<p>立ち絵素材は<a href="https://tachieya.com" target="_blank" rel="noopener">tachieya.com（立ち絵屋）</a>へ。AI生成の立ち絵素材を無料で配布しています。</p>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+(() => {
+const SIG = [137,80,78,71,13,10,26,10];
+const TEXT_TYPES = new Set(['tEXt','zTXt','iTXt']);
+const files = []; // {name, buf, chunks, texts, stripped, error, el}
+const $ = id => document.getElementById(id);
+const dec = (label) => new TextDecoder(label);
+
+function parsePng(buf) {
+  const u = new Uint8Array(buf);
+  if (u.length < 8 || SIG.some((b, i) => u[i] !== b)) throw new Error('PNGシグネチャが不正です（PNGファイルではありません）');
+  const dv = new DataView(buf);
+  const chunks = [];
+  let p = 8, sawEnd = false;
+  while (p < u.length) {
+    if (p + 12 > u.length) throw new Error('チャンクが途中で切れています（ファイルが破損している可能性）');
+    const len = dv.getUint32(p);
+    const type = String.fromCharCode(u[p+4], u[p+5], u[p+6], u[p+7]);
+    const end = p + 12 + len;
+    if (end > u.length) throw new Error(`チャンク ${type} の長さが不正です（ファイルが破損している可能性）`);
+    chunks.push({type, start: p, end, dataStart: p + 8, dataEnd: p + 8 + len});
+    p = end;
+    if (type === 'IEND') { sawEnd = true; break; }
+  }
+  if (!chunks.length || chunks[0].type !== 'IHDR') throw new Error('IHDRチャンクが見つかりません');
+  if (!sawEnd) throw new Error('IENDチャンクが見つかりません');
+  return chunks;
+}
+
+async function inflate(bytes) {
+  if (typeof DecompressionStream === 'undefined') throw new Error('このブラウザはDecompressionStream非対応です');
+  const ds = new DecompressionStream('deflate');
+  const w = ds.writable.getWriter();
+  w.write(bytes).catch(()=>{}); w.close().catch(()=>{});
+  return new Uint8Array(await new Response(ds.readable).arrayBuffer());
+}
+const idx0 = (u, from) => { for (let i = from; i < u.length; i++) if (u[i] === 0) return i; return -1; };
+
+async function readTexts(buf, chunks) {
+  const u = new Uint8Array(buf);
+  const out = [];
+  for (const c of chunks) {
+    if (!TEXT_TYPES.has(c.type)) continue;
+    const d = u.subarray(c.dataStart, c.dataEnd);
+    try {
+      const k = idx0(d, 0);
+      if (k < 0) throw new Error('キー区切りがありません');
+      const key = dec('latin1').decode(d.subarray(0, k));
+      let value;
+      if (c.type === 'tEXt') {
+        value = dec('utf-8').decode(d.subarray(k + 1));
+      } else if (c.type === 'zTXt') {
+        if (d[k+1] !== 0) throw new Error('未対応の圧縮方式です');
+        value = dec('utf-8').decode(await inflate(d.subarray(k + 2)));
+      } else {
+        const compFlag = d[k+1], compMethod = d[k+2];
+        const l1 = idx0(d, k + 3);
+        if (l1 < 0) throw new Error('言語タグ区切りがありません');
+        const l2 = idx0(d, l1 + 1);
+        if (l2 < 0) throw new Error('翻訳キー区切りがありません');
+        let body = d.subarray(l2 + 1);
+        if (compFlag === 1) {
+          if (compMethod !== 0) throw new Error('未対応の圧縮方式です');
+          body = await inflate(body);
+        }
+        value = dec('utf-8').decode(body);
+      }
+      out.push({type: c.type, key, value});
+    } catch (e) {
+      out.push({type: c.type, key: '(解析失敗)', value: '', error: e.message});
+    }
+  }
+  return out;
+}
+
+function strip(f) {
+  const u = new Uint8Array(f.buf);
+  const keep = f.chunks.filter(c => !TEXT_TYPES.has(c.type));
+  const total = 8 + keep.reduce((s, c) => s + (c.end - c.start), 0);
+  const out = new Uint8Array(total);
+  out.set(u.subarray(0, 8), 0);
+  let p = 8;
+  for (const c of keep) { out.set(u.subarray(c.start, c.end), p); p += c.end - c.start; }
+  return out;
+}
+
+async function copyText(text, btn) {
+  const old = btn.textContent;
+  try {
+    if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(text);
+    else {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      if (!document.execCommand('copy')) throw new Error('copy failed');
+      ta.remove();
+    }
+    btn.textContent = 'コピーしました';
+  } catch (e) { btn.textContent = 'コピー失敗'; }
+  setTimeout(() => btn.textContent = old, 1500);
+}
+
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') e.className = v; else e[k] = v;
+  }
+  for (const k of kids) e.append(k);
+  return e;
+}
+
+function render(f) {
+  const card = f.el;
+  card.textContent = '';
+  card.append(el('h2', {}, f.name));
+  if (f.error) {
+    card.append(el('span', {class: 'state err'}, '読み込みエラー'), el('p', {class: 'err-msg'}, f.error));
+    return;
+  }
+  const st = el('div', {});
+  st.append(el('span', {class: 'state' + (f.stripped ? ' done' : '')},
+    f.stripped ? '削除済み（テキストチャンク 0件）' : `未削除（テキストチャンク ${f.texts.length}件）`));
+  if (f.stripped) st.append(el('span', {class: 'state'}, `${f.buf.byteLength} → ${f.strippedBytes.length} バイト`));
+  card.append(st);
+  const keys = f.texts.length ? f.texts.map(t => `${t.key}（${t.type}）`).join('、') : 'なし';
+  card.append(el('div', {class: 'keys'}, '検出したキー：' + keys));
+  if (f.stripped) card.append(el('div', {class: 'keys'}, '↓ 削除前の内容（コピー用に残しています）'));
+
+  for (const t of f.texts) {
+    const head = el('div', {class: 'head'}, el('span', {}, `${t.key}  [${t.type}]`));
+    const b = el('button', {class: 'sub', type: 'button'}, 'コピー');
+    b.disabled = !!t.error;
+    b.onclick = () => copyText(t.value, b);
+    head.append(b);
+    card.append(el('div', {class: 'item'}, head,
+      t.error ? el('pre', {class: 'err-msg'}, '解析失敗：' + t.error) : el('pre', {}, t.value)));
+  }
+  const bar = el('div', {class: 'bar'});
+  const sb = el('button', {type: 'button'}, 'メタデータ削除');
+  sb.disabled = f.stripped;
+  sb.onclick = () => { doStrip(f); };
+  const dl = el('button', {class: 'sub', type: 'button'}, '削除済みPNGを単体保存');
+  dl.disabled = !f.stripped;
+  dl.onclick = () => download(new Blob([f.strippedBytes], {type: 'image/png'}), outName(f.name));
+  bar.append(sb, dl);
+  card.append(bar);
+}
+
+const outName = n => n.replace(/\.png$/i, '') + '_clean.png';
+function download(blob, name) {
+  const a = el('a', {href: URL.createObjectURL(blob), download: name});
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+function doStrip(f) {
+  if (f.error || f.stripped) return;
+  try { f.strippedBytes = strip(f); f.stripped = true; }
+  catch (e) { f.error = '削除に失敗しました：' + e.message; }
+  render(f); updateButtons();
+}
+
+function updateButtons() {
+  const ok = files.filter(f => !f.error);
+  $('stripAll').disabled = !ok.some(f => !f.stripped);
+  $('zipAll').disabled = !ok.some(f => f.stripped);
+  $('clearAll').disabled = !files.length;
+}
+
+async function addFiles(fileList) {
+  $('globalMsg').textContent = '';
+  const arr = Array.from(fileList);
+  const rejected = [];
+  for (const file of arr) {
+    if (!/\.png$/i.test(file.name) && file.type !== 'image/png') { rejected.push(file.name); continue; }
+    const f = {name: file.name, el: el('div', {class: 'card'}), stripped: false, texts: []};
+    files.push(f); $('list').append(f.el);
+    try {
+      f.buf = await file.arrayBuffer();
+      f.chunks = parsePng(f.buf);
+      f.texts = await readTexts(f.buf, f.chunks);
+    } catch (e) { f.error = e.message; }
+    render(f);
+  }
+  if (rejected.length) $('globalMsg').textContent = 'PNG以外のファイルは読み込めません：' + rejected.join('、');
+  updateButtons();
+}
+
+$('pick').onclick = e => { e.stopPropagation(); $('file').click(); };
+$('file').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
+const drop = $('drop');
+drop.onclick = () => $('file').click();
+drop.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); } };
+['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => addFiles(e.dataTransfer.files));
+window.addEventListener('dragover', e => e.preventDefault());
+window.addEventListener('drop', e => e.preventDefault());
+
+$('stripAll').onclick = () => { files.forEach(doStrip); };
+$('clearAll').onclick = () => { files.length = 0; $('list').textContent = ''; $('globalMsg').textContent = ''; updateButtons(); };
+$('zipAll').onclick = async () => {
+  $('globalMsg').textContent = '';
+  if (typeof JSZip === 'undefined') { $('globalMsg').textContent = 'JSZipを読み込めませんでした（ネット接続を確認して再読み込みしてください）。単体保存は利用できます。'; return; }
+  try {
+    const zip = new JSZip();
+    const used = new Set();
+    for (const f of files.filter(f => f.stripped && !f.error)) {
+      let n = outName(f.name), i = 2;
+      while (used.has(n)) n = outName(f.name).replace(/\.png$/, `_${i++}.png`);
+      used.add(n);
+      zip.file(n, f.strippedBytes);
+    }
+    const blob = await zip.generateAsync({type: 'blob', compression: 'STORE'});
+    download(blob, 'metadata_removed.zip');
+  } catch (e) { $('globalMsg').textContent = 'ZIP作成に失敗しました：' + e.message; }
+};
+})();
+</script>
+</body>
+</html>
