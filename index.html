@@ -11,7 +11,22 @@ header{background:#2d3350;color:#fff;padding:16px}
 header h1{margin:0;font-size:1.3rem}
 header p{margin:4px 0 0;font-size:.85rem;opacity:.85}
 main{max-width:900px;margin:0 auto;padding:16px}
-.ad{border:1px dashed #999;background:#eee;color:#777;text-align:center;padding:18px;margin:12px 0;font-size:.85rem}
+.adslot{border:1px dashed #999;background:#eee;color:#777;text-align:center;padding:10px;margin:12px 0;font-size:.85rem;display:flex;align-items:center;justify-content:center;min-height:60px}
+.admodal{position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;padding:12px}
+.admodal.open{display:flex}
+body.admodal-open{overflow:hidden}
+.admodal-box{background:#fff;border-radius:8px;width:100%;max-width:420px;max-height:100%;display:flex;flex-direction:column;box-shadow:0 8px 30px rgba(0,0,0,.4);overflow:hidden}
+.admodal-head{display:flex;align-items:center;justify-content:space-between;padding:8px 8px 8px 14px;border-bottom:1px solid #e3e3e3;flex:none}
+.admodal-label{font-size:.8rem;color:#666;font-weight:bold;letter-spacing:.1em}
+.admodal-x{border:0;background:none;font-size:1.6rem;line-height:1;width:40px;height:40px;cursor:pointer;color:#444;border-radius:50%;flex:none}
+.admodal-x:hover{background:#eee}
+.admodal-body{padding:14px;overflow:auto;flex:1 1 auto;min-height:0}
+.admodal-slot{border:1px dashed #aaa;background:#fafafa;color:#888;text-align:center;display:flex;align-items:center;justify-content:center;width:100%;max-width:300px;aspect-ratio:300/250;margin:0 auto;font-size:.85rem}
+.ad-pc,.ad-sp{display:none}
+@media(min-width:768px){.ad-pc{display:flex;justify-content:center}}
+@media(max-width:767px){.ad-sp{display:flex;justify-content:center}}
+.admodal-foot{flex:none;padding:10px 14px;border-top:1px solid #e3e3e3;background:#fff;text-align:center}
+.admodal-foot button{width:100%;max-width:300px;padding:10px 12px;font-size:1rem}
 .warn{background:#fff4e0;border-left:5px solid #e08a00;padding:10px 14px;margin:12px 0;font-weight:bold}
 #drop{border:3px dashed #7a85b8;background:#fff;border-radius:10px;padding:28px 12px;text-align:center;cursor:pointer}
 #drop.over{background:#e8ecff;border-color:#2d3350}
@@ -39,7 +54,13 @@ footer{text-align:center;font-size:.75rem;color:#777;padding:16px}
 <p>PNGのテキストチャンク（tEXt／zTXt／iTXt）を確認し、再エンコードなしで削除します。処理はすべてブラウザ内で完結し、画像は外部に送信されません。</p>
 </header>
 <main>
-<div class="ad">広告</div>
+<div class="adslot"><!-- i-mobile：meta 上 --><div class="ad-pc"><div id="im-f7b6dae225cd47bbbb0c63c019b3048d">
+  <script async src="https://imp-adedge.i-mobile.co.jp/script/v1/spot.js?20220104"></script>
+  <script>(window.adsbyimobile=window.adsbyimobile||[]).push({pid:85497,mid:600091,asid:1958902,type:"banner",display:"inline",elementid:"im-f7b6dae225cd47bbbb0c63c019b3048d"})</script>
+</div></div><div class="ad-sp"><div id="im-26c52e7a4e0b4d06a14b82955abd19fb">
+  <script async src="https://imp-adedge.i-mobile.co.jp/script/v1/spot.js?20220104"></script>
+  <script>(window.adsbyimobile=window.adsbyimobile||[]).push({pid:85497,mid:600092,asid:1958899,type:"banner",display:"inline",elementid:"im-26c52e7a4e0b4d06a14b82955abd19fb"})</script>
+</div></div></div>
 <div class="warn">⚠ 限界：NovelAIのステルス埋め込みメタデータはこの方式では消えません</div>
 
 <div id="drop" tabindex="0">
@@ -55,8 +76,34 @@ footer{text-align:center;font-size:.75rem;color:#777;padding:16px}
 <button id="clearAll" class="sub" disabled>一覧をクリア</button>
 </div>
 <div id="list"></div>
-<div class="ad">広告</div>
+<div class="adslot"><!-- i-mobile：meta 下 --><div class="ad-pc"><div id="im-2315312db22643fba01fba0093ff3e79">
+  <script async src="https://imp-adedge.i-mobile.co.jp/script/v1/spot.js?20220104"></script>
+  <script>(window.adsbyimobile=window.adsbyimobile||[]).push({pid:85497,mid:600091,asid:1958903,type:"banner",display:"inline",elementid:"im-2315312db22643fba01fba0093ff3e79"})</script>
+</div></div><div class="ad-sp"><div id="im-c62dae6277d2480c95d121b705142a71">
+  <script async src="https://imp-adedge.i-mobile.co.jp/script/v1/spot.js?20220104"></script>
+  <script>(window.adsbyimobile=window.adsbyimobile||[]).push({pid:85497,mid:600092,asid:1958900,type:"banner",display:"inline",elementid:"im-c62dae6277d2480c95d121b705142a71"})</script>
+</div></div></div>
 </main>
+<div class="admodal" id="adModal" role="dialog" aria-modal="true" aria-label="広告" aria-hidden="true">
+  <div class="admodal-box">
+    <div class="admodal-head">
+      <span class="admodal-label">広告</span>
+      <button type="button" class="admodal-x" id="adModalX" aria-label="閉じる">×</button>
+    </div>
+    <div class="admodal-body">
+      <div class="admodal-slot"><div class="ad-pc"><div id="im-6a429e694c3f47aca707b68d5c494d83">
+  <script async src="https://imp-adedge.i-mobile.co.jp/script/v1/spot.js?20220104"></script>
+  <script>(window.adsbyimobile=window.adsbyimobile||[]).push({pid:85497,mid:600091,asid:1958904,type:"banner",display:"inline",elementid:"im-6a429e694c3f47aca707b68d5c494d83"})</script>
+</div></div><div class="ad-sp"><div id="im-07ecca2af5c649089b2be3e9b32ef2ab">
+  <script async src="https://imp-adedge.i-mobile.co.jp/script/v1/spot.js?20220104"></script>
+  <script>(window.adsbyimobile=window.adsbyimobile||[]).push({pid:85497,mid:600092,asid:1958901,type:"banner",display:"inline",elementid:"im-07ecca2af5c649089b2be3e9b32ef2ab"})</script>
+</div></div></div>
+    </div>
+    <div class="admodal-foot">
+      <button type="button" id="adModalGo">閉じてダウンロード</button>
+    </div>
+  </div>
+</div>
 <footer>テキストチャンク以外のバイト列は一切変更しません（ピクセルデータ無劣化）。
 <p>立ち絵素材は<a href="https://tachieya.com" target="_blank" rel="noopener">tachieya.com（立ち絵屋）</a>へ。AI生成の立ち絵素材を無料で配布しています。</p>
 </footer>
@@ -205,7 +252,7 @@ function render(f) {
   sb.onclick = () => { doStrip(f); };
   const dl = el('button', {class: 'sub', type: 'button'}, '削除済みPNGを単体保存');
   dl.disabled = !f.stripped;
-  dl.onclick = () => download(new Blob([f.strippedBytes], {type: 'image/png'}), outName(f.name));
+  dl.onclick = () => downloadWithAd(new Blob([f.strippedBytes], {type: 'image/png'}), outName(f.name));
   bar.append(sb, dl);
   card.append(bar);
 }
@@ -216,6 +263,27 @@ function download(blob, name) {
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
+
+// ダウンロード前に広告モーダルを出す（tategaki／ainovelcheckerと同じ作り）
+let adPending = null;
+function downloadWithAd(blob, name) {
+  if (adPending) return;
+  adPending = () => download(blob, name);
+  $('adModal').classList.add('open');
+  $('adModal').setAttribute('aria-hidden', 'false');
+  document.body.classList.add('admodal-open');
+  $('adModalGo').focus();
+}
+function closeAdModal() {
+  if (!adPending) return;
+  const cb = adPending; adPending = null;
+  $('adModal').classList.remove('open');
+  $('adModal').setAttribute('aria-hidden', 'true');
+  document.body.classList.remove('admodal-open');
+  cb();
+}
+$('adModalGo').onclick = closeAdModal;
+$('adModalX').onclick = closeAdModal;
 
 function doStrip(f) {
   if (f.error || f.stripped) return;
@@ -276,7 +344,7 @@ $('zipAll').onclick = async () => {
       zip.file(n, f.strippedBytes);
     }
     const blob = await zip.generateAsync({type: 'blob', compression: 'STORE'});
-    download(blob, 'metadata_removed.zip');
+    downloadWithAd(blob, 'metadata_removed.zip');
   } catch (e) { $('globalMsg').textContent = 'ZIP作成に失敗しました：' + e.message; }
 };
 })();
